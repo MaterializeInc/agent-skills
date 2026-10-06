@@ -170,6 +170,27 @@ Queries: [references/attribution.md](references/attribution.md#compute-gates).
 Dataflows share a replica's CPU and memory, so the lagging object may be starved
 by an unrelated one.
 
+Ask the user before running the `EXPLAIN ANALYZE` commands of this step and the
+introspection queries of Step 7 on a production replica. They run as dataflows
+on that replica, which is likely already behind, so they can push the lag of its
+objects higher for a while, and only the user knows their freshness target and
+whether it's ok to risk violating it for this analysis. When you ask:
+
+- name the cluster, or the replica if the cluster has replicas of different
+  sizes, and explain the lag risk;
+- if the replica's `heap_percent` from Step 5 leaves only a few percent of
+  headroom, add that the extra work also risks a memory kill and a full
+  rehydration: one such read can take up to a few percent of the replica's
+  memory;
+- as an alternative to running them now, offer to wait for a quiet period: the
+  CPU counters are cumulative since each dataflow started, so a run in a quiet
+  period still includes the work done during the spikes. The user may well
+  approve running them right away, even at some cost to freshness.
+
+One approval covers these reads on the named cluster or replica for the rest of
+the analysis. A read that timed out or was canceled can keep running on the
+replica for a while, so before running it again, wait until the replica's CPU
+has come back down.
 Run `EXPLAIN ANALYZE CLUSTER CPU, MEMORY`, then again `WITH SKEW`. Details:
 [cluster level](references/dataflow-analysis.md#cluster-level).
 
