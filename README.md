@@ -163,7 +163,7 @@ Designing the semantic layer of a Materialize SQL code base as a canonical ontol
 <details>
 <summary><strong>mz-health-check</strong></summary>
 
-Analyze a Materialize environment via the MCP Developer endpoint, and/or configure an MCP client (Claude Code, Cursor, VS Code, Zed, Continue, Windsurf, Claude Desktop) to connect to the materialize-developer server.
+Analyze a Materialize environment via the Materialize MCP server (`/api/mcp`, or the older developer endpoint), and/or configure an MCP client (Claude Code, Cursor, VS Code, Zed, Continue, Windsurf, Claude Desktop) to connect to it.
 
 **Use when:**
 
@@ -173,7 +173,7 @@ Analyze a Materialize environment via the MCP Developer endpoint, and/or configu
 - Diagnosing memory pressure
 - Auditing resource utilization
 - Getting optimization recommendations
-- Configuring an MCP client to connect to materialize-developer (Emulator, Cloud, or self-managed)
+- Configuring an MCP client to connect to the Materialize MCP server (Emulator, Cloud, or self-managed)
 - Controlling which user or role the connection uses
 - Switching between identities
 
@@ -222,7 +222,7 @@ Reducing the memory footprint and cost of Materialize compute clusters, with eve
 - You are deciding which indexes to add or drop, or tuning GROUP SIZE hints
 - Someone hands you a list of proposed index or view changes to adjudicate
 
-**Covers:** the arrangement cost model with a per-operator table, reading introspection safely (hydration gating, replica targeting, the MCP developer endpoint's two tools), a top-down workflow from census to replica resize, a lever table from measured signatures to fixes (hints, shared and boundary indexes, delta-join flips, payload slimming, projection pushdown, outer-join lowerings, subquery decorrelation, window-function rewrites), the landmines each change carries, change mechanics (experiment clusters, pinning, cascades, plan caching) and the verification discipline. The eval harness it was developed against lives in `evals/mz-optimize-memory/`.
+**Covers:** the arrangement cost model with a per-operator table, reading introspection safely (hydration gating, replica targeting, the MCP `query` tool's `cluster` argument), a top-down workflow from census to replica resize, a lever table from measured signatures to fixes (hints, shared and boundary indexes, delta-join flips, payload slimming, projection pushdown, outer-join lowerings, subquery decorrelation, window-function rewrites), the landmines each change carries, change mechanics (experiment clusters, pinning, cascades, plan caching) and the verification discipline. The eval harness it was developed against lives in `evals/mz-optimize-memory/`.
 
 </details>
 
@@ -306,6 +306,7 @@ See [LICENSE](LICENSE).
 
 ## Changelog
 
+- 2026-12-07: Point mz-health-check, mz-debug-freshness and mz-optimize-memory at the `/api/mcp` server and its `query` tool
 - 2026-09-30: mz-docs fetches the docs live from materialize.com instead of bundling a copy
 - 2026-09-29: Add mz-demo-data skill
 - 2026-09-24: Rename materialize-docs to mz-docs

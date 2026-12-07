@@ -10,11 +10,15 @@ The report must name the culprit, show the evidence, and point to the SQL causin
 
 ## Tools
 
-This skill runs on the Materialize developer MCP server, which exposes two
-read-only tools. `query_system_catalog` reads `mz_*`, `pg_catalog`, and
-`information_schema`. `query` takes a cluster and runs everything else:
-`EXPLAIN` statements and `mz_introspection` relations. Client configuration
-prefixes them with the server name, as in `mcp__<server>__query_system_catalog`.
+This skill runs on the Materialize MCP server, through its read-only `query`
+tool. Catalog reads need no cluster. `EXPLAIN` statements and
+`mz_introspection` relations need the `cluster` argument. From v26.NN the
+server is `/api/mcp` (and from v26.53 where the operator turned on
+`enable_mcp_unified`). On the older developer endpoint, `/api/mcp/developer`,
+send the catalog reads to `query_system_catalog`, which reads `mz_*`,
+`pg_catalog`, and `information_schema`, and `query` requires a cluster.
+Client configuration prefixes the tools with the server name, as in
+`mcp__<server>__query`.
 
 The `EXPLAIN` commands, their output columns, and the operator patterns are in
 [references/dataflow-analysis.md](references/dataflow-analysis.md#command-reference).

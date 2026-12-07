@@ -80,22 +80,26 @@ work share instruments but have different workflows.
 
 ## Connection and tools
 
-Prefer the Materialize MCP developer endpoint when it is available. Its tools
-describe themselves; what matters for this skill: every cluster-bound read
+Prefer the Materialize MCP server when it is available: `/api/mcp` from
+v26.NN (and from v26.53 where the operator turned on `enable_mcp_unified`),
+the developer endpoint `/api/mcp/developer` before that. Its tools describe
+themselves; what matters for this skill: every cluster-bound read
 (`EXPLAIN ANALYZE`, `mz_introspection`, `EXPLAIN` of user objects) goes through
-the `query` tool with its cluster argument, plus its `cluster_replica` argument
-on a multi-replica cluster (any extra replica counts, including an unbilled
-support replica on Cloud). The endpoint's other tool, `query_system_catalog`,
-is a trap here: it does not refuse those statements (the `mz_introspection`
-relations pass its name check) and answers them about the session's default
-cluster: with exactly one replica there the answer looks valid (often an empty
-result, or another cluster's numbers) and carries no error; with several it
-fails with `log source reads must target a replica`, with none with `has no
-replicas available to service request`. Never send a cluster-bound read there.
+the `query` tool with its `cluster` argument, plus its `cluster_replica`
+argument on a multi-replica cluster (any extra replica counts, including an
+unbilled support replica on Cloud). A cluster-bound read without `cluster`
+(`query` on `/api/mcp` without one, or the developer endpoint's
+`query_system_catalog`, which cannot take one) is a trap here: it is not
+refused, and it answers about the session's default cluster: with exactly one
+replica there the answer looks valid (often an empty result, or another
+cluster's numbers) and carries no error; with several it fails with `log
+source reads must target a replica`, with none with `has no replicas
+available to service request`. Never send a cluster-bound read without
+`cluster`.
 The tools cannot SET anything, so the cluster is always the argument, never a
 session setting. On servers before v26.40 the endpoint's own instructions say
 never to query `mz_introspection.mz_dataflow_arrangement_sizes`; that rule
-predates the `query` tool and concerns the catalog tool only (later servers say
+predates the `query` tool and concerns `query_system_catalog` only (later servers say
 so themselves), so it does not apply to `query` with a cluster argument (what
 that relation's `id` joins to is in "Reading introspection"). Tool responses
 are bare row arrays without column names, numbers as strings, capped by default
