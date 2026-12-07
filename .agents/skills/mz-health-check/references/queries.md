@@ -1,12 +1,13 @@
 # Diagnostic Queries Reference
 
 All queries in this file target system catalog tables and run through the MCP
-`query_system_catalog` tool, except where a heading says `query`. Use the
-`query` tool for cluster-bound operations: `EXPLAIN ANALYZE` on a materialized
-view or index, reading user data, and every `mz_introspection` relation. The
-`query` tool exists from Materialize v26.30 and takes a required `cluster`
-argument; from v26.33 it also takes `cluster_replica`, required for any
-`mz_introspection` read on a cluster with more than one replica.
+`query` tool without a `cluster` argument, except where a heading says
+`query` with a cluster. Pass `cluster` for cluster-bound operations:
+`EXPLAIN ANALYZE` on a materialized view or index, reading user data, and
+every `mz_introspection` relation, plus `cluster_replica` (from v26.33) for
+any `mz_introspection` read on a cluster with more than one replica. On the
+developer endpoint, run the reads without a cluster through
+`query_system_catalog` instead (`SKILL.md`, Tools).
 
 `SKILL.md` states the tool constraints in full. Three of them shape every query
 below: rows come back with no column names, so every `AS` alias here is
@@ -14,10 +15,9 @@ discarded and you map columns positionally (and `timestamp` columns arrive as
 epoch milliseconds unless cast to `text`, which the queries below do); a
 response is capped at 1 MB, so
 narrow or `LIMIT` anything that could enumerate a whole large catalog; and a
-`cluster` argument passed to `query_system_catalog` is silently ignored, so a
-cluster-scoped query there answers about the session's default cluster
-instead, quietly when that cluster has one replica and with an error otherwise
-(`SKILL.md`, Critical Rules). Runtime relations such as `mz_frontiers` and
+cluster-scoped query without a `cluster` argument answers about the session's
+default cluster instead, quietly when that cluster has one replica and with
+an error otherwise (`SKILL.md`, Critical Rules). Runtime relations such as `mz_frontiers` and
 `mz_compute_exports` are keyed by GlobalId, which equals `mz_objects.id` for
 every object as created and for a materialized view after an applied
 replacement; a table altered with `ADD COLUMN` keeps its id and gains a
@@ -40,8 +40,8 @@ versions too.
 ## Environment Overview
 
 ### Version
-`query_system_catalog` rejects a `SELECT` that references no system catalog
-table, so the version probe needs a `FROM`.
+The `FROM` is for the developer endpoint's `query_system_catalog`, which
+rejects a `SELECT` that references no system catalog table.
 
 ```sql
 SELECT mz_version() FROM mz_catalog.mz_databases LIMIT 1
@@ -548,7 +548,7 @@ LEFT JOIN mz_internal.mz_cluster_replica_statuses rs ON r.id = rs.replica_id
 ORDER BY c.name, r.name
 ```
 
-### Arrangement Sizes (`query` tool)
+### Arrangement Sizes (`query` with a cluster)
 `mz_introspection.mz_dataflow_arrangement_sizes` is cluster-scoped: run this
 through `query` with the cluster to inspect, plus `cluster_replica` if it has
 more than one replica. Its `id` is a dataflow id (`uint8`), never

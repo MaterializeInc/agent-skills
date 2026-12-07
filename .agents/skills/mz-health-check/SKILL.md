@@ -1,37 +1,56 @@
 ---
 name: mz-health-check
-description: 'Analyze a Materialize environment via the MCP Developer endpoint, and/or configure an MCP client (Claude Code, Cursor, VS Code, Zed, Continue, Windsurf, Claude Desktop) to connect to the materialize-developer server. For analysis: check environment health, investigate performance, troubleshoot stale materialized views, diagnose memory pressure, find paused clusters holding back compaction, audit resource utilization, run EXPLAIN ANALYZE on user objects, get optimization recommendations. For client connection: configure/connect/set-up an MCP client to materialize-developer (Emulator, Cloud, or self-managed), control which user/role is used, switch between identities. Trigger even if user just says "check my environment", "why is my MV stale", "why is my cluster slow", "what can I optimize", "explain analyze my materialized view", "how do I connect Claude Code to materialize-developer", or "configure Cursor for the Materialize MCP".'
+description: 'Analyze a Materialize environment via the Materialize MCP server (/api/mcp, or the older developer endpoint), and/or configure an MCP client (Claude Code, Cursor, VS Code, Zed, Continue, Windsurf, Claude Desktop) to connect to it. For analysis: check environment health, investigate performance, troubleshoot stale materialized views, diagnose memory pressure, find paused clusters holding back compaction, audit resource utilization, run EXPLAIN ANALYZE on user objects, get optimization recommendations. For client connection: configure/connect/set-up an MCP client to the Materialize MCP server or materialize-developer (Emulator, Cloud, or self-managed), control which user/role is used, switch between identities. Trigger even if user just says "check my environment", "why is my MV stale", "why is my cluster slow", "what can I optimize", "explain analyze my materialized view", "how do I connect Claude Code to Materialize", "how do I connect Claude Code to materialize-developer", or "configure Cursor for the Materialize MCP".'
 ---
 
 # Materialize Developer Analysis
 
-Analyze a Materialize environment via the MCP Developer endpoint and produce a
+Analyze a Materialize environment via the Materialize MCP server and produce a
 structured report with health status, performance findings, and optimization
 recommendations. Assumes Materialize v26.24 or later.
 
-The developer endpoint exposes two read-only tools:
+## Tools
 
-- **`query_system_catalog`** — `SELECT`/`SHOW`/`EXPLAIN` restricted to system
-  catalog tables (`mz_*`, `pg_catalog`, `information_schema`). Takes no cluster
-  argument, and one passed anyway is silently ignored rather than rejected.
-  Catalog reads are auto-routed to the catalog server cluster
-  (`mz_catalog_server`) while `auto_route_catalog_queries` is on (the
-  default); anything the router cannot serve there — notably every
-  `mz_introspection` relation — runs on the session's default cluster (the
-  role's `cluster` default if set, else the system default, `quickstart`
-  unless the operator changed it). Use for most catalog lookups.
-- **`query`** (added in Materialize v26.30) — `SELECT`/`SHOW`/`EXPLAIN` against
-  any object the role can access, on the cluster named by its required
-  `cluster` argument (plus, from v26.33, an optional `cluster_replica`).
-  Required for `EXPLAIN ANALYZE` (it must run on the
-  MV/index's cluster) and for reading user data directly. May be hidden when
-  the operator has disabled `enable_mcp_developer_query_tool`.
+From v26.NN the server lives at `/api/mcp` (on v26.53 and later it is also
+there when the operator turned on `enable_mcp_unified`). It exposes three
+read-only tools. This skill runs every read through `query`:
 
-## Connecting an MCP client to `materialize-developer`
+- **`query`** — `SELECT`/`SHOW`/`EXPLAIN` against any object the role can
+  access, system catalog included. `cluster` is optional, and
+  `cluster_replica` is optional but requires `cluster`. Without `cluster` the
+  statement runs on the session's default cluster (the role's `cluster`
+  default if set, else the system default, `quickstart` unless the operator
+  changed it). A read of system catalog relations only is auto-routed to the
+  catalog server cluster (`mz_catalog_server`) while
+  `auto_route_catalog_queries` is on (the default), with or without
+  `cluster`, but not with `cluster_replica`. `EXPLAIN ANALYZE` and every
+  `mz_introspection` read need `cluster` (Critical Rules). Name system objects
+  in full, such as `mz_catalog.mz_clusters`: of the system schemas, only
+  `mz_catalog` and `pg_catalog` resolve unqualified, so an unqualified
+  `mz_internal` name fails with `unknown catalog item`.
+- **`list_data_products`** and **`get_data_product_details`** — the data
+  products the role can read, and one product's columns and cluster. A health
+  check does not need them.
+
+On older versions, or when the client is connected to `/api/mcp/developer`,
+the tools are different:
+
+- **`query_system_catalog`** — the same statements, restricted to system
+  catalog tables (`mz_*`, `pg_catalog`, `information_schema`). Takes no
+  cluster argument, and one passed anyway is silently ignored rather than
+  rejected. It routes like `query` without `cluster`.
+- **`query`** (from v26.30) — `cluster` is required (plus, from v26.33, an
+  optional `cluster_replica`). May be hidden when the operator has disabled
+  `enable_mcp_developer_query_tool`.
+
+There, send each read this skill gives without a cluster to
+`query_system_catalog`, and each one with a cluster to `query`.
+
+## Connecting an MCP client
 
 If the user is asking how to **configure**, **connect**, or **set up** an MCP
 client (Claude Code, Cursor, VS Code, Zed, Continue, Windsurf, Claude Desktop)
-to talk to the `materialize-developer` server — including how to control which
+to talk to the Materialize MCP server — including how to control which
 user or role the connection uses, or how to switch between identities — see
 [`mcp-client-connect.md`](mcp-client-connect.md). It covers the Emulator,
 Materialize Cloud, and self-managed deployments, with per-client snippets,
@@ -83,18 +102,18 @@ names such as `last_status_change_at`, the replica-to-cluster JOIN for
 `mz_introspection` routing and id types. Most clients forward them; if yours
 does not, `SHOW COLUMNS` is the fallback.
 
-### `mz_introspection` relations need the `query` tool
+### `mz_introspection` relations need `query` with `cluster`
 
 Every `mz_introspection` relation, `mz_dataflow_arrangement_sizes` included,
-is cluster-scoped, and `query_system_catalog` cannot target a cluster, so
-through that tool the read lands on the session's default cluster: with
-exactly one replica there you get its numbers, or an empty result, with no
-error; with several replicas the read fails with `log source reads must
-target a replica`, with none with `has no replicas available to service
-request`. Read them through `query` with the `cluster` argument, plus
-`cluster_replica` (from v26.33) on a cluster with more than one replica
-(unbilled ones count), which is what the first error asks for; nothing fixes
-the second.
+is cluster-scoped. Without a `cluster` argument (`query` without one, or
+`query_system_catalog`, which cannot take one) the read lands on the
+session's default cluster: with exactly one replica there you get its
+numbers, or an empty result, with no error; with several replicas the read
+fails with `log source reads must target a replica`, with none with `has no
+replicas available to service request`. Read them through `query` with the
+`cluster` argument, plus `cluster_replica` (from v26.33) on a cluster with
+more than one replica (unbilled ones count), which is what the first error
+asks for; nothing fixes the second.
 Servers before v26.40 say in their `initialize` instructions never
 to query `mz_dataflow_arrangement_sizes`; that rule predates the `query`
 tool, and this supersedes it. The query, its join path to the catalog, and
@@ -104,37 +123,41 @@ Consumption below.
 
 ## Workflow Overview
 
-1. **Connect** — Verify the MCP Developer tools are available
+1. **Connect** — Verify the MCP tools are available
 2. **Discover** — Use the ontology + catalog queries to inventory all deployed objects
 3. **Analyze** — Assess performance metrics: freshness, hydration, memory, utilization
 4. **Report** — Produce a structured markdown report with findings and recommendations
 
 ## Step 1: Verify MCP Connection
 
-Confirm you have access to the `query_system_catalog` tool. Run a quick test:
+Check which tools your client exposes. `list_data_products` means the client
+is on `/api/mcp`; `query_system_catalog` means it is on the developer
+endpoint (see Tools). Run a quick test:
 
 ```
-query_system_catalog: SELECT mz_version() FROM mz_catalog.mz_databases LIMIT 1
+query: SELECT mz_version() FROM mz_catalog.mz_databases LIMIT 1
 ```
 
-`query_system_catalog` rejects a `SELECT` that references no system catalog
-table, so a bare `SELECT mz_version()` fails with `Query must reference at
-least one system catalog table`, which reads like a broken connection.
+On the developer endpoint run it through `query_system_catalog`. That tool
+rejects a `SELECT` that references no system catalog table, so a bare
+`SELECT mz_version()` fails there with `Query must reference at least one
+system catalog table`, which reads like a broken connection. The `FROM`
+works on both.
 
-Check whether a `query` tool is among the tools your client exposes. With it
-you can also run `EXPLAIN ANALYZE` and queries against user objects on a named
-cluster; without it (operator disabled it, or a pre-v26.30 build), fall back
-to `query_system_catalog` for everything that fits.
+On the developer endpoint, without a `query` tool (operator disabled it, or a
+pre-v26.30 build), you cannot run `EXPLAIN ANALYZE` or read user objects on a
+named cluster; fall back to `query_system_catalog` for everything that fits.
 
-If `query_system_catalog` fails, check:
+If the test fails, check:
 - The MCP server is registered in your client's MCP configuration (the
   file and key differ per client, see `mcp-client-connect.md`)
-- The `enable_mcp_developer` feature flag is enabled on the environment
+- The endpoint's feature flag is on: `enable_mcp_unified` for `/api/mcp`,
+  `enable_mcp_developer` for `/api/mcp/developer`
 - Your authentication credentials are valid
 
 ### Running Queries
 
-Both tools take one read-only statement per call, no `SET`, and no trailing
+Every tool takes one read-only statement per call, no `SET`, and no trailing
 semicolon (one is tolerated; two statements are rejected).
 
 Results come back as a bare array of rows with no column names, and every `AS`
@@ -151,12 +174,12 @@ enumeration under the cap, and shortens the work only for a plain read of one
 indexed relation, not for a join. A timeout releases the call but sometimes
 not the query, so do not retry a timed-out statement as it was.
 
-`query_system_catalog` checks its allowlist by walking FROM-clause table
-references, so statements without one are not checked at all: `SHOW TABLES`,
-`SHOW COLUMNS`, the `SHOW CREATE` forms and object-level `EXPLAIN ANALYZE`
-pass there and can name user objects (which is why the latter answers empty,
-see Worker Skew). Treat that as a fallback for when `query` is missing; use
-`query` for user objects.
+On the developer endpoint, `query_system_catalog` checks its allowlist by
+walking FROM-clause table references, so statements without one are not
+checked at all: `SHOW TABLES`, `SHOW COLUMNS`, the `SHOW CREATE` forms and
+object-level `EXPLAIN ANALYZE` pass there and can name user objects (which is
+why the latter answers empty, see Worker Skew). Treat that as a fallback for
+when `query` is missing; use `query` for user objects.
 
 When filtering out system schemas, always exclude: `mz_catalog`, `mz_internal`,
 `pg_catalog`, `information_schema`, and `mz_introspection`. `SHOW SCHEMAS` also
@@ -243,11 +266,11 @@ their inputs.
 Use `WITH SKEW` to find operators where one worker does disproportionate
 CPU/memory work.
 
-**Run these through the `query` tool**, not `query_system_catalog`:
-`EXPLAIN ANALYZE` executes on the cluster you pass as the `cluster` argument,
-and for the object-level commands that must be the cluster the MV/index lives
-on. Getting it wrong does not reliably error: on another single-replica
-cluster, or through `query_system_catalog` when the default cluster has one
+**Run these through `query` with a `cluster` argument**: `EXPLAIN ANALYZE`
+executes on the cluster you pass as `cluster`, and for the object-level
+commands that must be the cluster the MV/index lives on. Getting it wrong
+does not reliably error: on another single-replica cluster, or without
+`cluster` (or through `query_system_catalog`) when the default cluster has one
 replica, the object-level commands return an empty result, which reads like
 "no skew"; with several replicas the read fails with `log source reads must
 target a replica`, with none with `has no replicas available to service
@@ -508,8 +531,8 @@ Run these checks in order:
 - Access is governed by RBAC, so you only see the *data* your credentials have
   access to. The catalog is not gated the same way: a role with no object
   grants still reads the full object inventory, every view and MV `definition`,
-  and all of `mz_index_advice`. Where RBAC is on, `query` and every read that
-  is not auto-routed also need `USAGE` on the cluster they run on
+  and all of `mz_index_advice`. Where RBAC is on, every read that is not
+  auto-routed also needs `USAGE` on the cluster it runs on
   (`mz_catalog_server` grants it to `PUBLIC`). Whether RBAC checks are on
   depends on the deployment and its configuration; `SHOW enable_rbac_checks`
   and `SHOW enable_session_rbac_checks` tell (either `on` enables them).

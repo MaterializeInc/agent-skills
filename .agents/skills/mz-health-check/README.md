@@ -1,7 +1,9 @@
 # MCP Developer Analysis
 
 A skill for analyzing Materialize environments via the built-in
-[MCP developer endpoint](https://materialize.com/docs/integrations/mcp-server/mcp-developer/)
+[Materialize MCP server](https://materialize.com/docs/developer-tools/mcp-server/materialize-mcp/)
+(`/api/mcp`), or the older
+[developer endpoint](https://materialize.com/docs/developer-tools/mcp-server/mcp-developer/)
 (`/api/mcp/developer`).
 
 ## What it does
@@ -30,6 +32,6 @@ The skill provides the AI agent with:
    npx skills add MaterializeInc/agent-skills
    ```
 
-2. Connect your MCP client to the Materialize developer endpoint. See the
-   [MCP Server for Developers](https://materialize.com/docs/integrations/mcp-server/mcp-developer/)
+2. Connect your MCP client to the Materialize MCP server. See the
+   [Materialize MCP server](https://materialize.com/docs/developer-tools/mcp-server/materialize-mcp/)
    documentation for connection instructions.
